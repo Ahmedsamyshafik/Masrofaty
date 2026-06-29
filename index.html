@@ -123,6 +123,49 @@
     <div class="container py-4">
       <h1 class="main-title">💸 مصروفاتي اليومية</h1>
 
+      <!-- Dashboard Section for Monthly Summary & History -->
+      <div class="row mb-4 animate-fade-in">
+        <!-- Current Month Card -->
+        <div class="col-md-6 mb-3">
+          <div class="card border-0 shadow-sm p-4 text-center h-100" style="border-radius: 20px; background: linear-gradient(135deg, #0d6efd, #0a58ca); color: white;">
+            <h3 class="fs-5 mb-2 fw-bold">إجمالي مصروفات الشهر الحالي</h3>
+            <h4 class="fs-6 mb-3 opacity-75" id="current-month-name">--</h4>
+            <div class="display-4 fw-bold mb-3">
+              <span id="monthly-grand-total">0</span> <span class="fs-4">جنيه</span>
+            </div>
+            <div>
+              <button id="btn-manual-archive" class="btn btn-light btn-sm fw-bold px-3 py-2" style="border-radius: 10px; color: #0d6efd; box-shadow: 0 4px 10px rgba(0,0,0,0.1); transition: all 0.2s;">
+                💾 أرشفة وبدء شهر جديد
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Months History Card -->
+        <div class="col-md-6 mb-3">
+          <div class="card border-0 shadow-sm p-4 h-100" style="border-radius: 20px; background: white;">
+            <h3 class="fs-5 mb-3 text-dark fw-bold">📅 سجل الأشهر السابقة</h3>
+            <div class="table-responsive" style="max-height: 180px; overflow-y: auto;">
+              <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>الشهر</th>
+                    <th>الإجمالي</th>
+                    <th class="text-center">حذف</th>
+                  </tr>
+                </thead>
+                <tbody id="history-table-body">
+                  <!-- Records will be loaded dynamically -->
+                </tbody>
+              </table>
+            </div>
+            <div id="no-history-msg" class="text-center py-3 text-muted" style="display: none;">
+              لا يوجد سجلات سابقة بعد.
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="calendar-grid" id="calendar"></div>
     </div>
 
@@ -130,95 +173,199 @@
       const calendar = document.getElementById("calendar");
 
       const today = new Date().getDate();
-
       const now = new Date();
-
       const year = now.getFullYear();
-
       const month = now.getMonth();
 
       // عدد أيام الشهر الحالي تلقائي
       const daysInMonth = new Date(year, month + 1, 0).getDate();
 
+      const monthNames = [
+        "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+        "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
+      ];
+
       // تحميل البيانات
       let savedData = JSON.parse(localStorage.getItem("expensesData")) || {};
 
-      for (let day = 1; day <= daysInMonth; day++) {
-        const dayCard = document.createElement("div");
+      // التحقق وتحديث الشهر والجدول التاريخي
+      checkMonthTransition();
 
-        dayCard.className = "calendar-day";
-
-        if (day === today) {
-          dayCard.classList.add("today");
+      // بناء الواجهة عند تحميل الصفحة
+      document.addEventListener("DOMContentLoaded", () => {
+        // تعيين اسم الشهر الحالي في الكارت
+        const currentMonthNameElement = document.getElementById("current-month-name");
+        if (currentMonthNameElement) {
+          currentMonthNameElement.textContent = `${monthNames[month]} ${year}`;
         }
 
-        dayCard.id = `day-${day}`;
+        renderCalendar();
+        loadHistoryTable();
 
-        dayCard.innerHTML = `
-        <div class="day-header">
+        // تفعيل زر الأرشفة اليدوي
+        const archiveBtn = document.getElementById("btn-manual-archive");
+        if (archiveBtn) {
+          archiveBtn.addEventListener("click", handleManualArchive);
+        }
+      });
 
-          <div class="day-number">
-            اليوم ${day}
-          </div>
+      // التحقق من تغير الشهر لأرشفة البيانات تلقائياً
+      function checkMonthTransition() {
+        const currentMonthKey = `${year}-${month}`; // e.g. "2026-5" for June
+        const savedMonthKey = localStorage.getItem("savedMonthKey");
 
-          ${day === today ? `<div class="today-badge">اليوم</div>` : ""}
+        if (savedMonthKey && savedMonthKey !== currentMonthKey) {
+          // حصل انتقال لشهر جديد! أرشفة الشهر القديم تلقائياً
+          archiveMonth(savedMonthKey);
 
-        </div>
-
-        <div class="expenses-container"></div>
-
-        <button class="btn btn-primary btn-sm btn-add">
-          + إضافة مصروف
-        </button>
-
-        <div class="total-box">
-          إجمالي اليوم:
-          <span class="total">0</span>
-          جنيه
-        </div>
-      `;
-
-        calendar.appendChild(dayCard);
-
-        const expensesContainer = dayCard.querySelector(".expenses-container");
-        const addBtn = dayCard.querySelector(".btn-add");
-        const totalElement = dayCard.querySelector(".total");
-
-        // لو فيه بيانات محفوظة
-        if (savedData[day] && savedData[day].length > 0) {
-          savedData[day].forEach((item) => {
-            addExpenseRow(
-              expensesContainer,
-              totalElement,
-              day,
-              item.text,
-              item.amount,
-            );
-          });
-        } else {
-          addExpenseRow(expensesContainer, totalElement, day);
+          // تصفير بيانات الشهر الحالي لبدء شهر جديد
+          savedData = {};
+          localStorage.setItem("expensesData", JSON.stringify(savedData));
         }
 
-        addBtn.addEventListener("click", () => {
-          addExpenseRow(expensesContainer, totalElement, day);
-        });
-
-        calculateTotal(expensesContainer, totalElement);
+        localStorage.setItem("savedMonthKey", currentMonthKey);
       }
 
-      // يفتح على يوم النهارده تلقائي
-      setTimeout(() => {
-        const todayElement = document.getElementById(`day-${today}`);
+      // أرشفة الشهر
+      function archiveMonth(monthKeyToArchive) {
+        let previousMonthTotal = 0;
 
-        if (todayElement) {
-          todayElement.scrollIntoView({
-            behavior: "smooth",
-            block: "center",
-          });
+        // حساب مباشر من savedData المخزنة للشهر القديم
+        const oldData = JSON.parse(localStorage.getItem("expensesData")) || {};
+        Object.values(oldData).forEach((dayExpenses) => {
+          if (Array.isArray(dayExpenses)) {
+            dayExpenses.forEach((item) => {
+              previousMonthTotal += Number(item.amount) || 0;
+            });
+          }
+        });
+
+        if (previousMonthTotal > 0) {
+          const [yr, mn] = monthKeyToArchive.split("-").map(Number);
+          const monthLabel = `${monthNames[mn]} ${yr}`;
+
+          let history = JSON.parse(localStorage.getItem("monthlyHistoryData")) || [];
+
+          // تحديث السجل لو موجود بالفعل، أو إضافة سجل جديد
+          const existingIndex = history.findIndex((h) => h.monthKey === monthKeyToArchive);
+          if (existingIndex >= 0) {
+            history[existingIndex].total = previousMonthTotal;
+          } else {
+            history.push({
+              monthKey: monthKeyToArchive,
+              label: monthLabel,
+              total: previousMonthTotal,
+            });
+          }
+
+          localStorage.setItem("monthlyHistoryData", JSON.stringify(history));
         }
-      }, 300);
+      }
 
-      // إضافة صف
+      // الأرشفة اليدوية لبدء شهر جديد
+      function handleManualArchive() {
+        if (confirm("هل أنت متأكد من أرشفة مصروفات الشهر الحالي وتصفير الصفحة للبدء من جديد؟")) {
+          const currentMonthKey = `${year}-${month}`;
+          
+          // أرشفة الشهر الحالي أولاً
+          archiveMonth(currentMonthKey);
+
+          // تصفير البيانات للبدء من جديد
+          savedData = {};
+          localStorage.setItem("expensesData", JSON.stringify(savedData));
+
+          // إعادة بناء التقويم وجدول المحفوظات
+          renderCalendar();
+          loadHistoryTable();
+
+          alert("تمت أرشفة الشهر الحالي بنجاح وبدء شهر جديد!");
+        }
+      }
+
+      // بناء وتحديث التقويم
+      function renderCalendar() {
+        calendar.innerHTML = "";
+
+        // إعادة قراءة البيانات للتأكد من مزامنتها
+        savedData = JSON.parse(localStorage.getItem("expensesData")) || {};
+
+        for (let day = 1; day <= daysInMonth; day++) {
+          const dayCard = document.createElement("div");
+          dayCard.className = "calendar-day";
+
+          if (day === today) {
+            dayCard.classList.add("today");
+          }
+
+          dayCard.id = `day-${day}`;
+
+          dayCard.innerHTML = `
+            <div class="day-header">
+              <div class="day-number">
+                اليوم ${day}
+              </div>
+              ${day === today ? `<div class="today-badge">اليوم</div>` : ""}
+            </div>
+
+            <div class="expenses-container"></div>
+
+            <button class="btn btn-primary btn-sm btn-add">
+              + إضافة مصروف
+            </button>
+
+            <div class="total-box">
+              إجمالي اليوم:
+              <span class="total">0</span>
+              جنيه
+            </div>
+          `;
+
+          calendar.appendChild(dayCard);
+
+          const expensesContainer = dayCard.querySelector(".expenses-container");
+          const addBtn = dayCard.querySelector(".btn-add");
+          const totalElement = dayCard.querySelector(".total");
+
+          // لو فيه بيانات محفوظة لهذا اليوم
+          if (savedData[day] && savedData[day].length > 0) {
+            savedData[day].forEach((item) => {
+              addExpenseRow(
+                expensesContainer,
+                totalElement,
+                day,
+                item.text,
+                item.amount,
+              );
+            });
+          } else {
+            addExpenseRow(expensesContainer, totalElement, day);
+          }
+
+          addBtn.addEventListener("click", () => {
+            addExpenseRow(expensesContainer, totalElement, day);
+          });
+
+          calculateTotal(expensesContainer, totalElement);
+        }
+
+        updateMonthlyGrandTotal();
+        scrollToToday();
+      }
+
+      // التمرير التلقائي ليوم النهارده
+      function scrollToToday() {
+        setTimeout(() => {
+          const todayElement = document.getElementById(`day-${today}`);
+          if (todayElement) {
+            todayElement.scrollIntoView({
+              behavior: "smooth",
+              block: "center",
+            });
+          }
+        }, 300);
+      }
+
+      // إضافة صف مصروف
       function addExpenseRow(
         container,
         totalElement,
@@ -227,29 +374,28 @@
         amount = "",
       ) {
         const row = document.createElement("div");
-
         row.className = "expense-row";
 
         row.innerHTML = `
-        <input
-          type="text"
-          class="form-control description"
-          placeholder="صرفت في إيه؟"
-          value="${text}"
-        >
+          <input
+            type="text"
+            class="form-control description"
+            placeholder="صرفت في إيه؟"
+            value="${text}"
+          >
 
-        <input
-          type="number"
-          class="form-control amount"
-          placeholder="المبلغ"
-          value="${amount}"
-          min="0"
-        >
+          <input
+            type="number"
+            class="form-control amount"
+            placeholder="المبلغ"
+            value="${amount}"
+            min="0"
+          >
 
-        <button class="btn btn-danger">
-          حذف
-        </button>
-      `;
+          <button class="btn btn-danger">
+            حذف
+          </button>
+        `;
 
         container.appendChild(row);
 
@@ -257,30 +403,28 @@
         const amountInput = row.querySelector(".amount");
         const deleteBtn = row.querySelector(".btn-danger");
 
-        // حفظ تلقائي
+        // حفظ تلقائي وتحديث الإجماليات
         descriptionInput.addEventListener("input", () => {
           saveData();
         });
 
         amountInput.addEventListener("input", () => {
           calculateTotal(container, totalElement);
-
           saveData();
+          updateMonthlyGrandTotal();
         });
 
         deleteBtn.addEventListener("click", () => {
           row.remove();
-
           calculateTotal(container, totalElement);
-
           saveData();
+          updateMonthlyGrandTotal();
         });
       }
 
-      // حساب الإجمالي
+      // حساب الإجمالي لليوم الواحد
       function calculateTotal(container, totalElement) {
         let total = 0;
-
         const amounts = container.querySelectorAll(".amount");
 
         amounts.forEach((input) => {
@@ -290,22 +434,90 @@
         totalElement.textContent = total;
       }
 
-      // حفظ البيانات
+      // حساب وتحديث إجمالي الشهر بالكامل
+      function updateMonthlyGrandTotal() {
+        let grandTotal = 0;
+        const dailyTotals = document.querySelectorAll(".total");
+
+        dailyTotals.forEach((span) => {
+          grandTotal += Number(span.textContent) || 0;
+        });
+
+        const grandTotalElement = document.getElementById("monthly-grand-total");
+        if (grandTotalElement) {
+          grandTotalElement.textContent = grandTotal.toLocaleString();
+        }
+      }
+
+      // تحميل جدول الأشهر السابقة
+      function loadHistoryTable() {
+        const historyTableBody = document.getElementById("history-table-body");
+        const noHistoryMsg = document.getElementById("no-history-msg");
+        const tableResponsive = document.querySelector(".table-responsive");
+
+        let history = JSON.parse(localStorage.getItem("monthlyHistoryData")) || [];
+
+        if (!historyTableBody) return;
+
+        historyTableBody.innerHTML = "";
+
+        if (history.length === 0) {
+          noHistoryMsg.style.display = "block";
+          if (tableResponsive) {
+            tableResponsive.style.display = "none";
+          }
+          return;
+        } else {
+          noHistoryMsg.style.display = "none";
+          if (tableResponsive) {
+            tableResponsive.style.display = "block";
+          }
+        }
+
+        // ترتيب من الأحدث للأقدم
+        history.sort((a, b) => b.monthKey.localeCompare(a.monthKey));
+
+        history.forEach((record) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><strong>${record.label}</strong></td>
+            <td><span class="text-success fw-bold">${Number(record.total).toLocaleString()}</span> جنيه</td>
+            <td class="text-center">
+              <button class="btn btn-sm btn-outline-danger py-1 px-2 btn-delete-history" data-key="${record.monthKey}">
+                حذف
+              </button>
+            </td>
+          `;
+          historyTableBody.appendChild(tr);
+        });
+
+        // تفعيل أزرار حذف السجل
+        const deleteButtons = historyTableBody.querySelectorAll(".btn-delete-history");
+        deleteButtons.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const keyToDelete = btn.getAttribute("data-key");
+            if (confirm(`هل أنت متأكد من حذف سجل شهر (${btn.closest("tr").querySelector("strong").textContent}) من الأرشيف؟`)) {
+              history = history.filter((h) => h.monthKey !== keyToDelete);
+              localStorage.setItem("monthlyHistoryData", JSON.stringify(history));
+              loadHistoryTable();
+            }
+          });
+        });
+      }
+
+      // حفظ البيانات للشهر الحالي
       function saveData() {
         const allDays = document.querySelectorAll(".calendar-day");
-
         let data = {};
 
         allDays.forEach((dayCard) => {
           const dayId = dayCard.id.split("-")[1];
-
           const rows = dayCard.querySelectorAll(".expense-row");
 
           data[dayId] = [];
 
           rows.forEach((row) => {
             const text = row.querySelector(".description").value;
-
             const amount = row.querySelector(".amount").value;
 
             if (text || amount) {
